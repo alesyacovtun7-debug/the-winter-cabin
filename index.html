@@ -74,9 +74,6 @@ summary{cursor:pointer;width:fit-content;color:var(--accent);min-height:32px}
 .media{max-width:790px;margin-top:.85rem}
 video{display:block;width:100%;max-height:58vh;aspect-ratio:16/9;background:#0b1520;border-radius:.8rem}
 .media-control{margin:.6rem 0}
-.file-label{display:block;margin:.45rem 0;font-weight:620}
-input[type=file]{max-width:100%;font-size:.9rem}
-input[type=file]::file-selector-button{margin-right:.5rem;padding:.42rem .65rem;border:1px solid var(--line);border-radius:.5rem;background:var(--panel);color:var(--ink);cursor:pointer}
 .order-builder{display:flex;flex-wrap:wrap;gap:.5rem;margin:.65rem 0}
 .order-builder button{flex:1 0 135px;max-width:13rem;text-align:left;padding:.4rem}
 .order-builder .shot{margin-bottom:.35rem}
@@ -228,10 +225,8 @@ let order = [];
 let reveal = false;
 let production = "pair";
 let swapped = false;
-const configuredVideo = new URLSearchParams(location.search).get("video") || document.body.dataset.video || "";
-let mediaUrl = configuredVideo;
+const mediaUrl = new URLSearchParams(location.search).get("video") || document.body.dataset.video || "";
 let finished = false;
-let userVideo = false;
 
 const controls = (name, action, cls = "") => '<button type="button" class="' + cls + '" data-action="' + action + '">' + name + '</button>';
 const shot = (name, alt) => '<img class="shot" src="' + pictures[name] + '" alt="' + alt + '" width="640" height="360">';
@@ -292,14 +287,10 @@ function wordCards() {
 }
 
 function player(part) {
-  const details = part === 1 ? "0:18–4:48" : "4:48–5:18";
   return '<div class="media" data-part="' + part + '"><video controls playsinline preload="metadata" hidden aria-label="Cartoon, part ' + part + '"></video>' +
     '<div class="media-control button-row">' + controls(part === 1 ? "Play part 1" : "Play the ending", "play", "primary") +
     controls("Replay clip", "play", "ghost small") + '</div>' +
-    '<details' + (mediaUrl ? "" : " open") + '><summary>Video setup · ' + details + '</summary>' +
-    '<label class="file-label" for="video-file">Choose the original MP4</label><input id="video-file" type="file" accept="video/mp4,.mp4">' +
-    '<p class="subline">You can also share the original video in your call. Pause at ' + (part === 1 ? "4:48" : "5:18") + '.</p></details>' +
-    '<p class="subline" id="video-status" role="status">' + (mediaUrl ? "Video ready to load." : "Choose the MP4 to play it here.") + '</p></div>';
+    '<p class="subline" id="video-status" role="status"></p></div>';
 }
 
 function grammarForm() {
@@ -503,14 +494,14 @@ function initPlayer() {
   video.addEventListener("loadedmetadata", () => {
     current.playable = Number.isFinite(video.duration) && video.duration >= clip.end;
     if (!current.playable) {
-      notice.textContent = "This video is too short for the clip. Choose the original MP4.";
+      notice.textContent = "This video is too short for this clip.";
       return;
     }
     video.currentTime = clip.start;
     notice.textContent = "";
   });
   video.addEventListener("error", () => {
-    notice.textContent = "This video couldn’t play here. Choose the original MP4 or share it in your call.";
+    notice.textContent = "The video couldn’t load. Press Play to try again.";
     video.hidden = true;
   });
   video.addEventListener("seeking", () => {
@@ -530,12 +521,6 @@ function initPlayer() {
       notice.textContent = part === 1 ? "Clip complete. Tell us what you saw." : "Clip complete. Open the questions below.";
     }
   });
-  if (mediaUrl) loadVideo();
-}
-
-function loadVideo() {
-  if (!playerState) return;
-  const {video, notice} = playerState;
   video.hidden = false;
   video.src = mediaUrl;
   notice.textContent = "Loading video…";
@@ -545,10 +530,9 @@ async function playClip() {
   const current = playerState;
   if (!current) return;
   const {video, notice, clip} = current;
-  if (!mediaUrl || video.error) {
-    host.querySelector(".media details").open = true;
-    host.querySelector("#video-file").focus();
-    return;
+  if (video.error) {
+    video.hidden = false;
+    video.load();
   }
   if (!current.playable) return;
   try {
@@ -556,7 +540,7 @@ async function playClip() {
     await video.play();
     notice.textContent = "";
   } catch {
-    if (playerState === current) notice.textContent = "Press Play on the video or share the original in your call.";
+    if (playerState === current) notice.textContent = "Press Play to try again.";
   }
 }
 
@@ -572,9 +556,6 @@ function restart() {
   finished = false;
   teacherOpen = false;
   document.querySelector("#teacher-toggle").setAttribute("aria-expanded","false");
-  if (userVideo) URL.revokeObjectURL(mediaUrl);
-  mediaUrl = configuredVideo;
-  userVideo = false;
   go(0);
 }
 
@@ -635,16 +616,6 @@ host.addEventListener("submit", event => {
   if (event.target.id !== "grammar-form") return;
   event.preventDefault();
   checkGrammar(event.target);
-});
-
-host.addEventListener("change", event => {
-  if (event.target.id !== "video-file") return;
-  const file = event.target.files[0];
-  if (!file) return;
-  if (userVideo) URL.revokeObjectURL(mediaUrl);
-  mediaUrl = URL.createObjectURL(file);
-  userVideo = true;
-  loadVideo();
 });
 
 progress.addEventListener("click", event => {
